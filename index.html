@@ -1,0 +1,92 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#121212">
+<title>Meu Som</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121212;color:#eee;font:15px system-ui,sans-serif;padding-bottom:190px}
+header{position:sticky;top:0;background:#121212;padding:12px;z-index:1}h1{margin:0 0 8px;font-size:20px;color:#1ed760}
+nav,.row,.ctl{display:flex;gap:8px;align-items:center}nav{margin-bottom:8px;overflow-x:auto}
+button,select,input{font:inherit;color:#eee;background:#262626;border:0;border-radius:20px;padding:9px 14px}
+button.on{background:#1ed760;color:#000}input[type=search],input[type=url]{width:100%;min-width:0}
+ul{list-style:none;margin:0;padding:0 12px}li{display:flex;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #222}
+li span{flex:1;min-width:0;overflow-wrap:anywhere;cursor:pointer}li.tocando span{color:#1ed760}
+li button{padding:6px 10px}
+footer{position:fixed;bottom:0;left:0;right:0;background:#181818;padding:10px 12px}
+#agora{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#barra{width:100%;padding:0}.ctl{justify-content:center}
+#msg{color:#aaa;padding:8px 12px}
+</style></head><body>
+<header><h1>Meu Som</h1>
+<nav><button data-aba="todas">Músicas</button><button data-aba="fav">Favoritas</button><button data-aba="pl">Playlists</button><button data-aba="pod">Podcasts</button></nav>
+<div id="ferr"></div></header>
+<div id="msg" role="status"></div><ul id="lista"></ul>
+<footer><div id="agora">Nada tocando</div><input type="range" id="barra" value="0" min="0" max="1000" aria-label="Posição"><div id="tempo"></div>
+<div class="ctl"><button id="alea">Aleatório</button><button id="ant" aria-label="Anterior">⏮</button><button id="play" aria-label="Tocar ou pausar">▶</button><button id="prox" aria-label="Próxima">⏭</button><button id="rep">Repetir</button></div></footer>
+<audio id="som"></audio><input type="file" id="arq" accept="audio/*" multiple hidden>
+<script>
+const $=s=>document.querySelector(s),som=$('#som');
+let db,faixas=[],listas=[],aba='todas',plAtual=null,fila=[],atual=null,alea=false,rep=false,busca='',eps=[],url;
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const st=(n,m)=>db.transaction(n,m).objectStore(n);
+const salvar=(n,v)=>req(st(n,'readwrite').put(v)),apagar=(n,k)=>req(st(n,'readwrite').delete(k));
+const aviso=t=>$('#msg').textContent=t;
+async function carregar(){faixas=await req(st('faixas').getAll());listas=await req(st('listas').getAll());tela()}
+function el(tag,txt,fn){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(fn)e.onclick=fn;return e}
+function visiveis(){let v=faixas;if(aba==='fav')v=v.filter(f=>f.fav);
+ if(aba==='pl'){const p=listas.find(l=>l.id===plAtual);v=p?p.ids.map(i=>faixas.find(f=>f.id===i)).filter(Boolean):[]}
+ return v.filter(f=>f.nome.toLowerCase().includes(busca))}
+function tela(){
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.aba===aba));
+ const h=$('#ferr');h.textContent='';const r=el('div');r.className='row';h.append(r);
+ if(aba==='pod'){const i=el('input');i.type='url';i.placeholder='Cole o link do feed RSS';r.append(i,el('button','Buscar',()=>feed(i.value.trim())))}
+ else{if(aba==='pl'){const s=el('select');s.append(new Option('Escolha uma playlist',''));listas.forEach(l=>s.append(new Option(l.nome,l.id)));s.value=plAtual||'';
+   s.onchange=()=>{plAtual=+s.value||null;tela()};r.append(s,el('button','Nova',novaPl));
+   if(plAtual)r.append(el('button','Excluir',async()=>{if(confirm('Excluir esta playlist?')){await apagar('listas',plAtual);plAtual=null;carregar()}}))}
+  else{const i=el('input');i.type='search';i.placeholder='Buscar';i.value=busca;i.oninput=()=>{busca=i.value.toLowerCase();itens()};r.append(i,el('button','Adicionar',()=>$('#arq').click()))}}
+ itens()}
+function itens(){const u=$('#lista');u.textContent='';
+ if(aba==='pod'){eps.forEach(e=>{const li=el('li');li.append(el('span',e.nome),el('button','Baixar',()=>baixar(e)));u.append(li)});return}
+ const v=visiveis();
+ v.forEach(f=>{const li=el('li');if(f.id===atual)li.className='tocando';
+  li.append(el('span',f.nome,()=>{fila=v.map(x=>x.id);tocar(f.id)}),
+   el('button',f.fav?'★':'☆',async()=>{f.fav=!f.fav;await salvar('faixas',f);itens()}),
+   el('button','+',()=>addPl(f.id)),
+   el('button','✕',()=>remover(f)));u.append(li)});
+ if(!v.length){u.append(el('li',aba==='todas'?'Toque em Adicionar para escolher músicas do aparelho.':'Nada por aqui ainda.'))}}
+async function novaPl(){const n=prompt('Nome da playlist');if(!n)return;plAtual=await salvar('listas',{nome:n,ids:[]});carregar()}
+async function addPl(id){if(!listas.length)return aviso('Crie uma playlist primeiro, na aba Playlists.');
+ const n=prompt('Número da playlist:\n'+listas.map((l,i)=>(i+1)+'. '+l.nome).join('\n'));const l=listas[n-1];if(!l)return;
+ if(!l.ids.includes(id))l.ids.push(id);await salvar('listas',l);aviso('Adicionada em '+l.nome)}
+async function remover(f){
+ if(aba==='pl'){const l=listas.find(x=>x.id===plAtual);l.ids=l.ids.filter(i=>i!==f.id);await salvar('listas',l);return carregar()}
+ if(!confirm('Remover "'+f.nome+'" do app?'))return;await apagar('faixas',f.id);carregar()}
+function tocar(id){const f=faixas.find(x=>x.id===id);if(!f)return;atual=id;URL.revokeObjectURL(url);url=URL.createObjectURL(f.blob);som.src=url;
+ som.play().catch(()=>aviso('Não consegui tocar esse arquivo.'));$('#agora').textContent=f.nome;
+ if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:f.nome,artist:'Meu Som'});itens()}
+function pular(d){if(!fila.length)return;let i=fila.indexOf(atual)+d;
+ if(alea&&fila.length>1){do{i=Math.floor(Math.random()*fila.length)}while(fila[i]===atual)}
+ tocar(fila[(i+fila.length)%fila.length])}
+const alternar=()=>{if(!som.src){const v=visiveis();if(v[0]){fila=v.map(x=>x.id);tocar(v[0].id)}}else som.paused?som.play():som.pause()};
+$('#play').onclick=alternar;$('#prox').onclick=()=>pular(1);$('#ant').onclick=()=>pular(-1);
+$('#alea').onclick=e=>{alea=!alea;e.target.classList.toggle('on',alea)};
+$('#rep').onclick=e=>{rep=!rep;e.target.classList.toggle('on',rep)};
+som.onplay=()=>$('#play').textContent='⏸';som.onpause=()=>$('#play').textContent='▶';
+som.onended=()=>{if(rep||alea||fila.indexOf(atual)<fila.length-1)pular(1)};
+const mm=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
+som.ontimeupdate=()=>{$('#barra').value=som.currentTime/som.duration*1000||0;$('#tempo').textContent=mm(som.currentTime)+' / '+mm(som.duration)};
+$('#barra').oninput=e=>{if(som.duration)som.currentTime=e.target.value/1000*som.duration};
+if('mediaSession'in navigator){const m=navigator.mediaSession;m.setActionHandler('play',()=>som.play());m.setActionHandler('pause',()=>som.pause());
+ m.setActionHandler('nexttrack',()=>pular(1));m.setActionHandler('previoustrack',()=>pular(-1))}
+$('#arq').onchange=async e=>{let n=0;try{for(const a of e.target.files){await salvar('faixas',{nome:a.name.replace(/\.[^.]+$/,''),blob:a,fav:false});n++}aviso(n+' arquivo(s) adicionado(s).')}
+ catch{aviso('Faltou espaço no aparelho. Adicionados: '+n)}e.target.value='';navigator.storage?.persist?.();carregar()};
+async function feed(link){if(!link)return;if(/youtube\.com|youtu\.be/i.test(link))return aviso('Links do YouTube não são aceitos. Use o feed RSS do podcast.');
+ aviso('Buscando...');try{const r=await fetch(link);if(!r.ok)throw 0;const x=new DOMParser().parseFromString(await r.text(),'text/xml');
+  eps=[...x.querySelectorAll('item')].slice(0,50).map(i=>({nome:i.querySelector('title')?.textContent||'Episódio',url:i.querySelector('enclosure')?.getAttribute('url')})).filter(e=>e.url);
+  aviso(eps.length?eps.length+' episódio(s).':'Nenhum episódio com áudio nesse link.');itens()}
+ catch{aviso('Não consegui abrir o feed. Confira o link; alguns servidores bloqueiam o navegador.')}}
+async function baixar(e){aviso('Baixando '+e.nome+'...');try{const r=await fetch(e.url);if(!r.ok)throw 0;await salvar('faixas',{nome:e.nome,blob:await r.blob(),fav:false});
+  faixas=await req(st('faixas').getAll());aviso('Baixado. Está na aba Músicas.')}
+ catch{aviso('O servidor bloqueou o download aqui. Baixe o arquivo por fora e use Adicionar.')}}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;busca='';aviso('');tela()});
+const o=indexedDB.open('meusom',1);o.onupgradeneeded=()=>{for(const n of['faixas','listas'])o.result.createObjectStore(n,{keyPath:'id',autoIncrement:true})};
+o.onsuccess=()=>{db=o.result;carregar()};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
