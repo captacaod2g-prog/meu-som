@@ -20,7 +20,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#181818;padding:10px 12
 <div id="msg" role="status"></div><ul id="lista"></ul>
 <footer><div id="agora">Nada tocando</div><input type="range" id="barra" value="0" min="0" max="1000" aria-label="Posição"><div id="tempo"></div>
 <div class="ctl"><button id="alea">Aleatório</button><button id="ant" aria-label="Anterior">⏮</button><button id="play" aria-label="Tocar ou pausar">▶</button><button id="prox" aria-label="Próxima">⏭</button><button id="rep">Repetir</button></div></footer>
-<audio id="som"></audio><input type="file" id="arq" accept="audio/*" multiple hidden>
+<audio id="som"></audio><input type="file" id="arq" accept="audio/*,video/mp4,.mp4" multiple hidden>
 <script>
 const $=s=>document.querySelector(s),som=$('#som');
 let db,faixas=[],listas=[],aba='todas',plAtual=null,fila=[],atual=null,alea=false,rep=false,busca='',eps=[],url;
