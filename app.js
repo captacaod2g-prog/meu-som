@@ -15,7 +15,24 @@ const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no
 const st=(n,m)=>db.transaction(n,m).objectStore(n);
 const salvar=(n,v)=>req(st(n,'readwrite').put(v)),apagar=(n,k)=>req(st(n,'readwrite').delete(k));
 const aviso=t=>$('#msg').textContent=t;
-async function carregar(){faixas=await req(st('faixas').getAll());tela()}
+async function carregar(){faixas=await req(st('faixas').getAll());tela();retomarUltima()}
+
+// Continuar de onde parou (fica só neste aparelho).
+let retomar=null,jaRetomou=false,gravadoEm=0;
+function lembrar(){const f=faixas.find(x=>x.id===atual);if(!f)return;
+  try{localStorage.setItem('meusom-ultima',JSON.stringify({nome:f.nome,t:retomar??som.currentTime,fila:fila.map(i=>faixas.find(x=>x.id===i)?.nome).filter(Boolean)}))}catch(e){}}
+function retomarUltima(){if(jaRetomou||atual)return;jaRetomou=true;
+  let u;try{u=JSON.parse(localStorage.getItem('meusom-ultima'))}catch(e){}
+  const f=u&&faixas.find(x=>x.nome===u.nome);if(!f)return;
+  fila=(u.fila||[]).map(n=>faixas.find(x=>x.nome===n)?.id).filter(i=>i!==undefined);
+  if(!fila.includes(f.id))fila=faixas.map(x=>x.id);
+  retomar=u.t||0;preparar(f);itens()}
+function preparar(f){atual=f.id;URL.revokeObjectURL(url);url=URL.createObjectURL(f.blob);som.src=url;
+  $('#agora').textContent=f.nome;$('#disco').style.setProperty('--c',cor(f.nome));
+  if('mediaSession'in navigator){const [t,a]=partes(f.nome);navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:a||'Meu Som'})}}
+som.addEventListener('loadedmetadata',()=>{if(retomar!=null){som.currentTime=retomar<som.duration-2?retomar:0;retomar=null}});
+som.addEventListener('pause',lembrar);addEventListener('pagehide',lembrar);
+som.addEventListener('timeupdate',()=>{if(Date.now()-gravadoEm>3000){gravadoEm=Date.now();lembrar()}});
 
 // Passa favoritas e playlists da versão antiga para o formato novo (uma vez só).
 async function migrar(){
@@ -54,7 +71,7 @@ function tela(){
   else if(aba==='pl'){const chips=el('div');chips.className='chips';
     for(const l of listas()){const b=el('button',l.nome,()=>{plAtual=l.id;tela()});b.setAttribute('aria-pressed',l.id===plAtual);chips.append(b)}
     const nova=el('button','+ Nova playlist',()=>novaPl());nova.className='nova';chips.append(nova);h.append(chips);
-    if(playlist()){const del=el('button','Excluir esta playlist',()=>{if(confirm('Excluir esta playlist?')){apagarMarca(plAtual);plAtual=null;tela()}});del.className='sutil';h.append(del)}}
+    if(playlist()){const ren=el('button','Renomear',()=>renomear());ren.className='sutil';h.append(ren);const del=el('button','Excluir esta playlist',()=>{if(confirm('Excluir esta playlist?')){apagarMarca(plAtual);plAtual=null;tela()}});del.className='sutil';h.append(del)}}
   else{const r=el('div');r.className='linha';const i=el('input');i.type='search';i.placeholder='Buscar pelo nome';i.setAttribute('aria-label','Buscar pelo nome');i.value=busca;i.oninput=()=>{busca=i.value;itens()};
     const add=el('button','Adicionar músicas',()=>$('#arq').click());add.className='pri';r.append(i,add);h.append(r)}
   itens()}
@@ -85,6 +102,11 @@ function novaPl(musica){
     const l={id:'pl-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),tipo:'pl',nome,musicas:musica?[musica]:[]};
     gravarMarca(l);dlg.close();if(musica)aviso('Adicionada em '+nome);else plAtual=l.id;tela()};
   janela('Nova playlist',f);i.focus()}
+function renomear(){const l=playlist();if(!l)return;
+  const f=el('form'),i=el('input');i.required=true;i.value=l.nome;i.setAttribute('aria-label','Novo nome');
+  const ok=el('button','Salvar');ok.className='pri';f.append(i,ok);
+  f.onsubmit=e=>{e.preventDefault();const nome=i.value.trim();if(!nome)return;gravarMarca({...l,nome});dlg.close();tela()};
+  janela('Renomear playlist',f);i.select()}
 function addPl(nome){
   if(!listas().length)return novaPl(nome);
   const d=el('div');d.className='escolhas';
@@ -93,9 +115,8 @@ function addPl(nome){
   janela('Adicionar a qual playlist?',d)}
 
 async function remover(f){if(!confirm('Remover "'+f.nome+'" do app?'))return;await apagar('faixas',f.id);carregar()}
-function tocar(id){const f=faixas.find(x=>x.id===id);if(!f)return;atual=id;URL.revokeObjectURL(url);url=URL.createObjectURL(f.blob);som.src=url;
-  som.play().catch(()=>aviso('Não consegui tocar esse arquivo.'));$('#agora').textContent=f.nome;$('#disco').style.setProperty('--c',cor(f.nome));
-  if('mediaSession'in navigator){const [t,a]=partes(f.nome);navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:a||'Meu Som'})}itens()}
+function tocar(id){const f=faixas.find(x=>x.id===id);if(!f)return;retomar=null;preparar(f);
+  som.play().catch(()=>aviso('Não consegui tocar esse arquivo.'));lembrar();itens()}
 function pular(d){if(!fila.length)return;let i=fila.indexOf(atual)+d;
   if(alea&&fila.length>1){do{i=Math.floor(Math.random()*fila.length)}while(fila[i]===atual)}
   tocar(fila[(i+fila.length)%fila.length])}

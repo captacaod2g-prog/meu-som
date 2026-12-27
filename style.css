@@ -68,3 +68,4 @@ dialog h2{font-size:1.1rem;margin-bottom:14px;overflow-wrap:anywhere}
   .volume{display:block;grid-column:4;grid-row:1/3;font-size:.8rem;opacity:.85}.volume input{width:100%;accent-color:var(--sol)}
 }
 @media(prefers-reduced-motion:reduce){.disco{animation:none!important}}
+#ferr>.sutil{margin-right:18px}
