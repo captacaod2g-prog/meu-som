@@ -8,6 +8,10 @@ const guardar=()=>{try{localStorage.setItem('meusom-marcas',JSON.stringify(marca
 const listas=()=>marcas.filter(m=>m.tipo==='pl').sort((a,b)=>a.nome.localeCompare(b.nome));
 const idFav=n=>'fav-'+encodeURIComponent(n).slice(0,500);
 const ehFav=n=>marcas.some(m=>m.id===idFav(n));
+// Nome editado: também vale pelo nome do arquivo, então sincroniza e volta se a música for adicionada de novo.
+const idNome=n=>'nome-'+encodeURIComponent(n).slice(0,500);
+const editado=n=>marcas.find(m=>m.id===idNome(n));
+const rotuloDe=n=>{const e=editado(n);return e?(e.artista?e.artista+' - ':'')+e.titulo:n};
 function gravarMarca(m){marcas=marcas.filter(x=>x.id!==m.id).concat(m);guardar();nuvem.mudou(m.id,m)}
 function apagarMarca(id){marcas=marcas.filter(x=>x.id!==id);guardar();nuvem.mudou(id,null)}
 
@@ -28,7 +32,9 @@ function retomarUltima(){if(jaRetomou||atual)return;jaRetomou=true;
   if(!fila.includes(f.id))fila=faixas.map(x=>x.id);
   retomar=u.t||0;preparar(f);itens()}
 function preparar(f){atual=f.id;URL.revokeObjectURL(url);url=URL.createObjectURL(f.blob);som.src=url;
-  $('#agora').textContent=f.nome;$('#disco').style.setProperty('--c',cor(f.nome));
+  $('#disco').style.setProperty('--c',cor(f.nome));mostrarAgora()}
+function mostrarAgora(){const f=faixas.find(x=>x.id===atual);if(!f)return;
+  $('#agora').textContent=rotuloDe(f.nome);
   if('mediaSession'in navigator){const [t,a]=partes(f.nome);navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:a||'Meu Som'})}}
 som.addEventListener('loadedmetadata',()=>{if(retomar!=null){som.currentTime=retomar<som.duration-2?retomar:0;retomar=null}});
 som.addEventListener('pause',lembrar);addEventListener('pagehide',lembrar);
@@ -44,9 +50,9 @@ async function migrar(){
 }
 
 function el(tag,txt,fn){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(fn)e.onclick=fn;return e}
-const ICONE={coracao:'<path d="M12 20s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.400-8 11-8 11z"/>',mais:'<path d="M4 6h12M4 11h12M4 16h7M18 14v7M14.500 17.500h7"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>'};
+const ICONE={coracao:'<path d="M12 20s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.400-8 11-8 11z"/>',mais:'<path d="M4 6h12M4 11h12M4 16h7M18 14v7M14.500 17.500h7"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',pontos:'<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.2"/>',cima:'<path d="m6 14 6-6 6 6"/>',baixo:'<path d="m6 10 6 6 6-6"/>'};
 function botao(icone,rotulo,fn){const b=el('button',null,fn);b.className='ic';b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[icone]}</svg>`;b.setAttribute('aria-label',rotulo);b.title=rotulo;return b}
-const partes=n=>{const i=n.indexOf(' - ');return i<0?[n,'']:[n.slice(i+3),n.slice(0,i)]};
+const partes=n=>{const e=editado(n);if(e)return [e.titulo,e.artista];const i=n.indexOf(' - ');return i<0?[n,'']:[n.slice(i+3),n.slice(0,i)]};
 const cor=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 48%)`};
 const limpo=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const playlist=()=>marcas.find(l=>l.id===plAtual);
@@ -58,7 +64,7 @@ function itensDaSecao(){
   else if(aba==='fav'){v=faixas.filter(f=>ehFav(f.nome)).map(f=>({nome:f.nome,f}));
     for(const m of marcas)if(m.tipo==='fav'&&!faixas.some(f=>f.nome===m.nome))v.push({nome:m.nome})}
   else v=faixas.map(f=>({nome:f.nome,f}));
-  return v.filter(x=>limpo(x.nome).includes(limpo(busca)));
+  return v.filter(x=>limpo(x.nome+' '+rotuloDe(x.nome)).includes(limpo(busca)));
 }
 const tocaveis=()=>itensDaSecao().filter(x=>x.f).map(x=>x.f.id);
 
@@ -76,7 +82,7 @@ function tela(){
     const add=el('button','Adicionar músicas',()=>$('#arq').click());add.className='pri';r.append(i,add);h.append(r)}
   itens()}
 
-function itens(){const u=$('#lista');u.textContent='';
+function itens(){const u=$('#lista');u.textContent='';u.className=aba==='pl'?'ordem':'';$('#nota').hidden=aba!=='todas'||!faixas.length;
   if(aba==='pod'){eps.forEach(e=>{const li=el('li'),s=el('span',e.nome);s.className='nome';li.append(s,el('button','Baixar',()=>baixar(e)));u.append(li)});return}
   const v=itensDaSecao();
   for(const {nome,f} of v){const li=el('li');if(f&&f.id===atual)li.className='tocando';if(!f)li.className='falta';
@@ -87,8 +93,10 @@ function itens(){const u=$('#lista');u.textContent='';
     const fav=botao('coracao',ehFav(nome)?'Tirar das favoritas':'Favoritar',()=>{ehFav(nome)?apagarMarca(idFav(nome)):gravarMarca({id:idFav(nome),tipo:'fav',nome});itens()});
     fav.setAttribute('aria-pressed',ehFav(nome));li.append(fav);
     if(aba!=='pl')li.append(botao('mais','Adicionar a uma playlist',()=>addPl(nome)));
-    if(aba==='pl')li.append(botao('x','Tirar da playlist',()=>{const l=playlist();gravarMarca({...l,musicas:l.musicas.filter(n=>n!==nome)});itens()}));
-    else if(f)li.append(botao('x','Remover do aparelho',()=>remover(f)));
+    if(aba==='pl'){const i=u.children.length;
+      for(const [icone,rotulo,d] of [['cima','Subir',-1],['baixo','Descer',1]]){const m=botao(icone,rotulo,()=>mover(i,d));m.disabled=i+d<0||i+d>=v.length;li.append(m)}
+      li.append(botao('x','Tirar da playlist',()=>{const l=playlist();gravarMarca({...l,musicas:l.musicas.filter(n=>n!==nome)});itens()}))}
+    else li.append(botao('pontos','Mais opções',()=>opcoes(nome,f)));
     u.append(li)}
   if(!v.length){const li=el('li',{todas:'Adicione músicas do aparelho para começar. No computador, você também pode arrastar os arquivos para cá.',fav:'Toque no coração de uma música para ela aparecer aqui.',pl:playlist()?'Playlist vazia. Adicione músicas pela aba Músicas.':'Escolha uma playlist ou crie uma nova.'}[aba]);li.className='vazio';u.append(li)}}
 
@@ -114,6 +122,23 @@ function addPl(nome){
   d.append(el('button','+ Nova playlist',()=>novaPl(nome)));
   janela('Adicionar a qual playlist?',d)}
 
+function mover(i,d){const l=playlist();if(!l)return;const antes=tocaveis(),m=[...l.musicas];
+  [m[i],m[i+d]]=[m[i+d],m[i]];gravarMarca({...l,musicas:m});
+  if(fila.join()===antes.join())fila=tocaveis();itens();
+  const b=$('#lista').children[i+d]?.querySelector(`[aria-label="${d<0?'Subir':'Descer'}"]`);if(b&&!b.disabled)b.focus()}
+function opcoes(nome,f){const d=el('div');d.className='escolhas';
+  d.append(el('button','Editar título e artista',()=>editar(nome)));
+  if(f)d.append(el('button','Remover do aparelho',()=>{dlg.close();remover(f)}));
+  janela(rotuloDe(nome),d)}
+function editar(nome){const [t,a]=partes(nome);
+  const campo=(rotulo,valor)=>{const l=el('label',rotulo),i=el('input');i.value=valor;i.maxLength=120;l.append(i);return [l,i]};
+  const [lt,it]=campo('Título',t),[la,ia]=campo('Artista',a);it.required=true;
+  const f=el('form'),ok=el('button','Salvar');ok.className='pri';f.className='editar';f.append(lt,la,ok);
+  const pronto=()=>{dlg.close();mostrarAgora();itens()};
+  if(editado(nome)){const v=el('button','Voltar ao nome do arquivo',()=>{apagarMarca(idNome(nome));pronto()});v.type='button';f.append(v)}
+  f.onsubmit=e=>{e.preventDefault();const titulo=it.value.trim(),artista=ia.value.trim();if(!titulo)return;
+    if(titulo!==t||artista!==a)gravarMarca({id:idNome(nome),tipo:'nome',nome,titulo,artista});pronto()};
+  janela('Editar música',f);it.focus()}
 async function remover(f){if(!confirm('Remover "'+f.nome+'" do app?'))return;await apagar('faixas',f.id);carregar()}
 function tocar(id){const f=faixas.find(x=>x.id===id);if(!f)return;retomar=null;preparar(f);
   som.play().catch(()=>aviso('Não consegui tocar esse arquivo.'));lembrar();itens()}
@@ -135,7 +160,13 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.closest('
 if('mediaSession'in navigator){const m=navigator.mediaSession;m.setActionHandler('play',()=>som.play());m.setActionHandler('pause',()=>som.pause());
   m.setActionHandler('nexttrack',()=>pular(1));m.setActionHandler('previoustrack',()=>pular(-1))}
 
-async function adicionar(arquivos){let n=0;try{for(const a of arquivos){await salvar('faixas',{nome:a.name.replace(/\.[^.]+$/,''),blob:a,fav:false});n++}aviso(n+' arquivo(s) adicionado(s).')}
+// Mesmo nome e mesmo tamanho = mesma música.
+const chave=(nome,blob)=>nome+'|'+blob.size;
+const jaTem=async()=>new Set((await req(st('faixas').getAll())).map(f=>chave(f.nome,f.blob)));
+async function adicionar(arquivos){let n=0,rep=0;try{const tem=await jaTem();
+  for(const a of arquivos){const nome=a.name.replace(/\.[^.]+$/,'');if(tem.has(chave(nome,a))){rep++;continue}
+    await salvar('faixas',{nome,blob:a,fav:false});tem.add(chave(nome,a));n++}
+  aviso(n+' arquivo(s) adicionado(s).'+(rep?' '+rep+' já estava(m) no app.':''))}
   catch{aviso('Faltou espaço no aparelho. Adicionados: '+n)}navigator.storage?.persist?.();carregar()}
 $('#arq').onchange=async e=>{await adicionar([...e.target.files]);e.target.value=''};
 addEventListener('dragover',e=>e.preventDefault());
@@ -145,7 +176,9 @@ async function feed(link){if(!link)return;if(/youtube\.com|youtu\.be/i.test(link
   eps=[...x.querySelectorAll('item')].slice(0,50).map(i=>({nome:i.querySelector('title')?.textContent||'Episódio',url:i.querySelector('enclosure')?.getAttribute('url')})).filter(e=>e.url);
   aviso(eps.length?eps.length+' episódio(s).':'Nenhum episódio com áudio nesse link.');itens()}
   catch{aviso('Não consegui abrir o feed. Confira o link; alguns servidores bloqueiam o navegador.')}}
-async function baixar(e){aviso('Baixando '+e.nome+'...');try{const r=await fetch(e.url);if(!r.ok)throw 0;await salvar('faixas',{nome:e.nome,blob:await r.blob(),fav:false});
+async function baixar(e){aviso('Baixando '+e.nome+'...');try{const r=await fetch(e.url);if(!r.ok)throw 0;const blob=await r.blob();
+  if((await jaTem()).has(chave(e.nome,blob)))return aviso('Esse episódio já está na aba Músicas.');
+  await salvar('faixas',{nome:e.nome,blob,fav:false});
   faixas=await req(st('faixas').getAll());aviso('Baixado. Está na aba Músicas.')}
   catch{aviso('O servidor bloqueou o download aqui. Baixe o arquivo por fora e use Adicionar.')}}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{aba=b.dataset.aba;busca='';aviso('');tela()});
@@ -156,7 +189,7 @@ o.onsuccess=async()=>{db=o.result;
   const pendentes=[];nuvem={mudou:(...a)=>pendentes.push(a)};
   try{await migrar()}catch(e){console.warn(e)}
   nuvem=criarNuvem({app:'meusom',colecao:'musica',botao:$('#conta'),locais:()=>marcas,
-    aplicar:lista=>{marcas=lista.filter(m=>m&&m.id&&typeof m.nome==='string'&&(m.tipo==='fav'||(m.tipo==='pl'&&Array.isArray(m.musicas))));guardar();if(db&&aba!=='pod'&&!document.activeElement?.matches('#ferr input'))tela();else itens()}});
+    aplicar:lista=>{marcas=lista.filter(m=>m&&m.id&&typeof m.nome==='string'&&(m.tipo==='fav'||(m.tipo==='pl'&&Array.isArray(m.musicas))||(m.tipo==='nome'&&typeof m.titulo==='string')));guardar();mostrarAgora();if(db&&aba!=='pod'&&!document.activeElement?.matches('#ferr input'))tela();else itens()}});
   for(const a of pendentes)nuvem.mudou(...a);
   carregar()};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');

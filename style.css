@@ -69,3 +69,7 @@ dialog h2{font-size:1.1rem;margin-bottom:14px;overflow-wrap:anywhere}
 }
 @media(prefers-reduced-motion:reduce){.disco{animation:none!important}}
 #ferr>.sutil{margin-right:18px}
+.ic:disabled{opacity:.25;cursor:default}
+#nota{color:var(--mut);font-size:.82rem;margin:18px 0 0}
+.editar{flex-direction:column;gap:12px}.editar label{display:grid;gap:4px;font-size:.85rem;color:var(--mut)}.editar input{color:var(--tx);font-size:1rem}
+@media(max-width:480px){.ordem .mini{display:none}}
